@@ -1,0 +1,26 @@
+name: firin-ve-sofra
+
+services:
+  sunucu:
+    build: ./sunucu
+    environment:
+      DATABASE_URL: sqlite:////veri/restoran.db
+    volumes:
+      - restoran-verisi:/veri
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/menu', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 10s
+
+  istemci:
+    build: ./istemci
+    depends_on:
+      sunucu:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5706:80"
+
+volumes:
+  restoran-verisi:

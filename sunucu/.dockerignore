@@ -1,0 +1,5 @@
+**
+!requirements.txt
+!docker_baslat.py
+!app/
+!app/**/*.py
