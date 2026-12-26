@@ -881,6 +881,7 @@ button.birincil, button.kenarli, button.iptal-dugmesi { min-height: 2.75rem; fon
 .iptal-onay-penceresi::backdrop { background: #18251cb3; }
 .iptal-onay-penceresi h2 { margin: 0; font-size: clamp(1.35rem, 5vw, 1.85rem); }
 .iptal-onay-penceresi p { margin: 0.65rem 0 1.05rem; }
+.siparis-baglanti { font-size: 0.85rem; font-weight: 650; }
 .liste-guncelleme { color: #e7e7d4; font-size: 0.85rem; }
 .liste-guncelleme time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #masa-sonuclari { scroll-margin-top: 1rem; }

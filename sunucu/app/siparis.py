@@ -3,11 +3,12 @@ from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response
 from pydantic import Field
 from sqlalchemy import CheckConstraint, Enum, ForeignKey, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, selectinload
 
+from .canli_siparis import siparis_degisti
 from .kimlik import MevcutKullanici, Musteri, Oturum, Personel
 from .modeller import Kullanici, Rol, Urun
 from .semalar import ApiModel
@@ -196,7 +197,9 @@ def kalem_ekle(
 
 
 @router.post("/{siparis_id}/onayla", response_model=SiparisCikti)
-def siparisi_onayla(siparis_id: int, kullanici: Musteri, oturum: YazmaOturumu) -> Siparis:
+def siparisi_onayla(
+    siparis_id: int, kullanici: Musteri, oturum: YazmaOturumu, bildirimler: BackgroundTasks,
+) -> Siparis:
     siparis = siparisi_bul(oturum, siparis_id)
     sahipligi_denetle(siparis, kullanici)
     if siparis.durum != Durum.TASLAK or not siparis.kalemler:
@@ -211,12 +214,14 @@ def siparisi_onayla(siparis_id: int, kullanici: Musteri, oturum: YazmaOturumu) -
     siparis.toplam_kurus = sum(kalem.urun.fiyat_kurus * kalem.adet for kalem in siparis.kalemler)
     siparis.durum = Durum.ALINDI
     oturum.commit()
+    bildirimler.add_task(siparis_degisti, siparis.kullanici_id)
     return siparis
 
 
 @router.patch("/{siparis_id}/durum", response_model=SiparisCikti)
 def durum_degistir(
     siparis_id: int, veri: DurumGirdi, kullanici: MevcutKullanici, oturum: YazmaOturumu,
+    bildirimler: BackgroundTasks,
 ) -> Siparis:
     siparis = siparisi_bul(oturum, siparis_id)
     if kullanici.rol == Rol.MUSTERI:
@@ -230,4 +235,5 @@ def durum_degistir(
         raise HTTPException(409, "Sipariş bu duruma geçirilemez.")
     siparis.durum = veri.durum
     oturum.commit()
+    bildirimler.add_task(siparis_degisti, siparis.kullanici_id)
     return siparis

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { hataMesaji, istek, kimlikBasligi } from './api';
 import { useOturum } from './oturum';
+import { useCanliSiparis } from './useCanliSiparis';
 import { BosDurum, DurumRozeti, IptalOnayi, SayfaBasligi, type RozetTonu } from './sayfaBilesenleri';
 import { DURUM_ETIKETI, siparisDurumunuGuncelle, tutariBicimle, type Siparis, type SiparisDurumu } from './siparisApi';
 
@@ -70,6 +71,8 @@ export function SiparisSayfasi({ mutfak = false }: { mutfak?: boolean }) {
     }
   }, [token, yol]);
 
+  const canli = useCanliSiparis(token, listeyiYukle);
+
   useEffect(() => {
     void listeyiYukle();
     const zamanlayici = window.setInterval(listeyiYukle, 15_000);
@@ -125,10 +128,13 @@ export function SiparisSayfasi({ mutfak = false }: { mutfak?: boolean }) {
     <section className="icerik siparis-sayfasi">
       <SayfaBasligi
         baslik={mutfak ? 'Mutfak' : 'Siparişlerim'}
-        aciklama={mutfak ? 'Aktif siparişler en eskiden yeniye sıralanır ve 15 saniyede bir yenilenir.' : undefined}
+        aciklama={mutfak ? 'Aktif siparişler en eskiden yeniye sıralanır.' : undefined}
         personel={mutfak}
         eylem={(
           <>
+            <span className="siparis-baglanti" role="status">
+              {canli ? 'Canlı takip açık' : '15 saniyede bir yenileniyor'}
+            </span>
             {mutfak && sonGuncelleme && (
               <span className="liste-guncelleme">
                 Son güncelleme <time dateTime={sonGuncelleme.toISOString()}>{saat.format(sonGuncelleme)}</time>
@@ -141,7 +147,7 @@ export function SiparisSayfasi({ mutfak = false }: { mutfak?: boolean }) {
         )}
       />
       {iptalBilgisi !== null && <p className="siparis-bilgi" role="status">#{iptalBilgisi} numaralı sipariş iptal edildi.</p>}
-      {sonuc && !mutfak && iptalBilgisi === null && !siparisler?.some((siparis) => siparis.id === sonuc.siparisId && siparis.durum === 'iptal') && (
+      {sonuc && !mutfak && iptalBilgisi === null && !siparisler?.some((siparis) => siparis.id === sonuc.siparisId && siparis.durum !== 'alindi') && (
         <p className="siparis-bilgi" role="status">
           #{sonuc.siparisId} numaralı sipariş alındı
           {sonuc.toplamKurus !== null && <> · {tutariBicimle(sonuc.toplamKurus)}</>}.

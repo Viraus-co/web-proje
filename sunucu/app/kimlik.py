@@ -29,21 +29,27 @@ def kimlik_hatasi(mesaj: str) -> HTTPException:
     return HTTPException(401, mesaj, headers={"WWW-Authenticate": "Bearer"})
 
 
-def mevcut_kullanici(
-    token: Annotated[str, Depends(oauth2)], oturum: Oturum,
-) -> Kullanici:
+def kullaniciyi_dogrula(token: str, oturum: Session) -> tuple[Kullanici, int]:
     try:
         veri = jwt.decode(
             token, ayarlari_getir().secret_key, algorithms=[ALGORITMA],
             options={"require": ["sub", "exp"]},
         )
         kullanici_id = int(veri["sub"])
-    except (jwt.InvalidTokenError, ValueError) as hata:
+        bitis = int(veri["exp"])
+    except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError) as hata:
         raise kimlik_hatasi("Oturum geçersiz veya süresi dolmuş.") from hata
 
     kullanici = oturum.get(Kullanici, kullanici_id)
     if kullanici is None:
         raise kimlik_hatasi("Kullanıcı bulunamadı.")
+    return kullanici, bitis
+
+
+def mevcut_kullanici(
+    token: Annotated[str, Depends(oauth2)], oturum: Oturum,
+) -> Kullanici:
+    kullanici, _ = kullaniciyi_dogrula(token, oturum)
     return kullanici
 
 

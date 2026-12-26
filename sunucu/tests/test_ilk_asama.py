@@ -4,6 +4,7 @@ from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.ayarlar import ayarlari_getir
 from app.main import app
@@ -119,6 +120,46 @@ def ikinci_musteri(istemci):
     yanit = istemci.post("/auth/kayit", json={"kullaniciAdi": "ikinci_musteri", "sifre": PAROLA})
     assert yanit.status_code == 201
     return giris_yap(istemci, "ikinci_musteri")
+
+
+def canli_baglan(soket, baslik):
+    soket.send_text(baslik["Authorization"].removeprefix("Bearer "))
+    assert soket.receive_text() == "baglandi"
+
+
+def test_canli_siparis_gecersiz_tokeni_reddeder(istemci):
+    with istemci.websocket_connect("/siparisler/canli") as soket:
+        soket.send_text("gecersiz")
+        with pytest.raises(WebSocketDisconnect) as hata:
+            soket.receive_text()
+        assert hata.value.code == 4401
+
+
+def test_canli_siparis_mutfak_ve_yalnizca_sahibine_bildirilir(istemci):
+    musteri = giris_yap(istemci, "demo_musteri")
+    diger = ikinci_musteri(istemci)
+    personel = giris_yap(istemci, "demo_personel")
+    with (
+        istemci.websocket_connect("/siparisler/canli") as mutfak,
+        istemci.websocket_connect("/siparisler/canli") as sahip,
+        istemci.websocket_connect("/siparisler/canli") as baska,
+    ):
+        canli_baglan(mutfak, personel)
+        canli_baglan(sahip, musteri)
+        canli_baglan(baska, diger)
+        siparis_id = taslak_ac(istemci, musteri)
+        assert kalem_ekle(istemci, musteri, siparis_id, 1).status_code == 201
+        assert onayla(istemci, musteri, siparis_id).status_code == 200
+        assert mutfak.receive_text() == sahip.receive_text() == "yenile"
+        assert durum_degistir(istemci, personel, siparis_id, "hazirlaniyor").status_code == 200
+        assert sahip.receive_text() == mutfak.receive_text() == "yenile"
+        assert durum_degistir(istemci, musteri, siparis_id, "iptal").status_code == 409
+        # Diğer müşteriye ve başarısız işlemlere ait sinyal kuyrukta kalmamalı.
+        for soket in (baska, sahip, mutfak):
+            soket.send_text("izin-verilmeyen-mesaj")
+            with pytest.raises(WebSocketDisconnect) as hata:
+                soket.receive_text()
+            assert hata.value.code == 1008
 
 
 def test_siparis_fiyatini_sunucu_hesaplar_ve_saklar(istemci):

@@ -81,6 +81,7 @@ Bu Windows ortamında Rollup'ın yerel modülü Uygulama Denetimi tarafından en
 | `GET /siparisler/{id}/kalemler` | Sipariş sahibi veya personel için kalem listesi |
 | `POST /siparisler/{id}/onayla` | Güncel fiyatları hesaplayıp taslağı onaylama |
 | `GET /siparisler/benim` | Müşterinin sayfalı sipariş geçmişi. `aktif=true` yalnızca aktif siparişleri getirir. |
+| `WS /siparisler/canli` | Personel ve sipariş sahibi için canlı liste yenileme bildirimi |
 | `GET /siparisler/aktif` | Personel için en eskiden en yeniye aktif siparişler |
 | `PATCH /siparisler/{id}/durum` | Personel için durum ilerletme, müşteri için iptal |
 | `GET /masalar/musait` | Tarih, `saatDilimi` ve `kisi` ile müsait masa arama |
@@ -98,7 +99,16 @@ Fiyatlar veritabanında kuruş cinsinden tam sayı olarak tutulur. Arayüz fiyat
 
 ## Sipariş demosu
 
-Müşteri hesabıyla ürünleri sepete ekleyin ve siparişi verin. Bir gizli pencerede personel hesabıyla giriş yapın ve **Mutfak** sayfasını açın. Siparişi **Hazırlanıyor**, **Hazır** ve **Teslim edildi** durumlarından geçirin. Müşteri **Siparişlerim** sayfasından durumu takip edebilir. Her iki liste 15 saniyede bir yenilenir.
+Müşteri hesabıyla ürünleri sepete ekleyin ve siparişi verin. Bir gizli pencerede personel hesabıyla giriş yapın ve **Mutfak** sayfasını açın. Siparişi **Hazırlanıyor**, **Hazır** ve **Teslim edildi** durumlarından geçirin. Müşteri **Siparişlerim** sayfasından durumu takip edebilir. WebSocket sipariş değiştiğinde iki ekranı da tetikler. Her iki liste ayrıca 15 saniyede bir yenilenir.
+
+### E1 nasıl denenir?
+
+1. Docker ile güncel sürümü başlatın (`docker compose up --build -d --wait`). Personel penceresinde **Mutfak** ekranını açık tutun ve **Canlı takip açık** yazısını kontrol edin.
+2. Diğer pencerede müşteri olarak sipariş verin. Sayfayı yenilemeden siparişin mutfak listesine geldiğini ve numarasının eşleştiğini kontrol edin.
+3. Müşteride **Siparişlerim** açıkken personel **Hazırlamaya başla** düğmesine bassın. Müşteri ekranında **Hazırlanıyor** görünür. Hazır ve teslim aşamalarını da takip edin. Yeni bir siparişi alındı aşamasında müşteri iptal ederse mutfak listesinden çıkar.
+4. Tarayıcıda ağ bağlantısını kısa süre kesip tekrar açın. Bağlantı yeniden kurulduğunda liste güncellenir. Kesinti sırasında 15 saniyelik yenileme de çalışmaya devam eder.
+
+WebSocket ilk mesajda oturum belirtecini doğrular. Sunucu yalnızca ilgili müşteri ile personele yenileme sinyali gönderir. Liste verileri mevcut rol ve sahiplik kontrolünden geçen HTTP istekleriyle alınır.
 
 Sipariş, taslak oluşturma, ürün ve adet ekleme ve sunucuda onaylama adımlarından oluşur. Onayda fiyatlar sipariş kalemlerine kopyalanır ve tek veritabanı işlemiyle kaydedilir. Bağlantı kesilirse ödeme içermeyen bu akış aynı sepetle yeniden denenebilir. İstemci aynı taslağa döner, sunucu kalemleri çoğaltmadan adetleri günceller.
 
@@ -145,6 +155,6 @@ Her üretimde aşağıdaki ortak istem ilgili fotoğrafın açıklamasıyla birl
 
 ## Bilinen sınırlar
 
-Rezervasyonlar 12:00, 13:30, 19:00 ve 20:30 dilimlerinde alınır. Mutfak ve sipariş geçmişi 15 saniyede bir yenilenir. Yerel geliştirme düzeninin yanında `compose.yaml` ile Docker Compose dağıtımı da desteklenir.
+Rezervasyonlar 12:00, 13:30, 19:00 ve 20:30 dilimlerinde alınır. Canlı bildirimler tek Uvicorn işçisinde çalışır. Birden fazla işçi için ortak bir mesaj kanalı gerekir. Yerel geliştirme düzeninin yanında `compose.yaml` ile Docker Compose dağıtımı da desteklenir.
 
 Kısmi benzersiz indeksi sınamak için iki farklı müşteriyle aynı masa, tarih ve saat dilimine rezervasyon isteği gönderin. Bir istek 201, diğer istek 409 alır. Bu akış ve veritabanı kısıtı pytest ile de doğrulanır.

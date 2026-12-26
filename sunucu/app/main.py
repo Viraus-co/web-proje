@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from .canli_siparis import router as canli_router
 from .kimlik import Oturum, personel_gerekli, router as kimlik_router
 from .modeller import Kategori, Kullanici
 from .rezervasyon import masa_router, rezervasyon_router
@@ -22,6 +23,7 @@ async def yasam_dongusu(_app: FastAPI):
 
 app = FastAPI(title="Fırın & Sofra API", lifespan=yasam_dongusu)
 app.include_router(kimlik_router)
+app.include_router(canli_router)
 app.include_router(siparis_router)
 app.include_router(masa_router)
 app.include_router(rezervasyon_router)
