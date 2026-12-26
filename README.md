@@ -145,6 +145,6 @@ Her üretimde aşağıdaki ortak istem ilgili fotoğrafın açıklamasıyla birl
 
 ## Bilinen sınırlar
 
-Rezervasyonlar 12:00, 13:30, 19:00 ve 20:30 dilimlerinde alınır. Mutfak ve sipariş geçmişi 15 saniyede bir yenilenir. Dağıtım, yerel çalıştırma düzeniyle doğrulandı.
+Rezervasyonlar 12:00, 13:30, 19:00 ve 20:30 dilimlerinde alınır. Mutfak ve sipariş geçmişi 15 saniyede bir yenilenir. Yerel geliştirme düzeninin yanında `compose.yaml` ile Docker Compose dağıtımı da desteklenir.
 
 Kısmi benzersiz indeksi sınamak için iki farklı müşteriyle aynı masa, tarih ve saat dilimine rezervasyon isteği gönderin. Bir istek 201, diğer istek 409 alır. Bu akış ve veritabanı kısıtı pytest ile de doğrulanır.
