@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useOturum } from './oturum';
-import { tarihiBicimle, type Rezervasyon } from './rezervasyonApi';
+import { rezervasyonDurumu, rezervasyonZamani, tarihiBicimle, useRezervasyonSaati, type Rezervasyon } from './rezervasyonApi';
 import { DurumRozeti, type RozetTonu } from './sayfaBilesenleri';
 import { useSepet } from './sepet';
 import { DURUM_ETIKETI, tutariBicimle, type Siparis, type SiparisDurumu } from './siparisApi';
@@ -31,10 +31,6 @@ function OzetIcerigi({ yukleniyor, hata, yenile, children }: {
   return children;
 }
 
-function rezervasyonZamani(rezervasyon: Rezervasyon) {
-  return rezervasyon.tarih + 'T' + rezervasyon.saatDilimi + ':00+03:00';
-}
-
 export function MusteriHesapOzeti() {
   const { token } = useOturum();
   const sepet = useSepet();
@@ -45,9 +41,9 @@ export function MusteriHesapOzeti() {
     token ? '/rezervasyonlar/benim' : null, token ?? undefined,
   );
   const siparis = siparisler.veri?.[0];
-  const simdi = Date.now();
+  const simdi = useRezervasyonSaati();
   const rezervasyon = rezervasyonlar.veri?.filter((kayit) =>
-    kayit.durum === 'aktif' && Date.parse(rezervasyonZamani(kayit)) >= simdi,
+    rezervasyonDurumu(kayit, simdi) === 'aktif',
   ).at(-1);
 
   return (

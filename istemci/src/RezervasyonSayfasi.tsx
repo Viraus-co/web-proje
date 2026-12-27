@@ -6,7 +6,7 @@ import { useOturum } from './oturum';
 import { BosDurum, DurumRozeti } from './sayfaBilesenleri';
 import { REZERVASYON_FOTOGRAFI } from './sayfaGorselleri';
 import {
-  bugununTarihi, EN_COK_KISI, saatDilimiMi, SAAT_DILIMLERI, tarihiBicimle,
+  bugununTarihi, EN_COK_KISI, rezervasyonZamani, saatDilimiMi, SAAT_DILIMLERI, tarihiBicimle, useRezervasyonSaati,
   type Masa, type Rezervasyon, type SaatDilimi,
 } from './rezervasyonApi';
 
@@ -29,17 +29,23 @@ function aramayiOku(parametreler: URLSearchParams): Arama | null {
   return { tarih, saatDilimi, kisi: String(kisiSayisi) };
 }
 
-function MasaAramaFormu({ arama, engelli, ara }: {
+function MasaAramaFormu({ arama, engelli, ara, simdi }: {
   arama: Arama | null;
+  simdi: number;
   engelli: boolean;
   ara: (arama: Arama) => void;
 }) {
   const [tarih, setTarih] = useState(arama?.tarih ?? bugununTarihi);
-  const [saatDilimi, setSaatDilimi] = useState<SaatDilimi>(arama?.saatDilimi ?? '19:00');
+  const [tercih, setTercih] = useState<SaatDilimi>(arama?.saatDilimi ?? '19:00');
+  const saatler = SAAT_DILIMLERI.filter((saatDilimi) =>
+    Date.parse(rezervasyonZamani({ tarih, saatDilimi })) > simdi,
+  );
+  const saatDilimi = saatler.includes(tercih) ? tercih : saatler[0];
   const [kisi, setKisi] = useState(arama?.kisi ?? '2');
 
   function gonder(olay: FormEvent<HTMLFormElement>) {
     olay.preventDefault();
+    if (!saatDilimi) return;
     ara({ tarih, saatDilimi, kisi: String(Number(kisi)) });
   }
 
@@ -53,19 +59,21 @@ function MasaAramaFormu({ arama, engelli, ara }: {
         </div>
         <div className="form-alani">
           <label htmlFor="masa-saat">Saat</label>
-          <select id="masa-saat" value={saatDilimi} onChange={(olay) => {
+          <select id="masa-saat" value={saatDilimi ?? ''} disabled={!saatDilimi} onChange={(olay) => {
             const secim = olay.target.value;
-            if (saatDilimiMi(secim)) setSaatDilimi(secim);
+            if (saatDilimiMi(secim)) setTercih(secim);
           }}>
-            {SAAT_DILIMLERI.map((dilim) => <option key={dilim}>{dilim}</option>)}
+            {!saatDilimi && <option value="">Saat kalmadı</option>}
+            {saatler.map((dilim) => <option key={dilim}>{dilim}</option>)}
           </select>
         </div>
         <div className="form-alani">
           <label htmlFor="masa-kisi">Kişi sayısı</label>
           <input id="masa-kisi" type="number" min="1" max={EN_COK_KISI} value={kisi} onChange={(olay) => setKisi(olay.target.value)} required />
         </div>
-        <button className="birincil" type="submit">Müsait masa bul</button>
+        <button className="birincil" type="submit" disabled={!saatDilimi}>Müsait masa bul</button>
       </fieldset>
+      {tarih && !saatDilimi && <p role="status">Bu günün tüm saatleri geçti. Lütfen ileri bir tarih seçin.</p>}
     </form>
   );
 }
@@ -81,7 +89,9 @@ export function RezervasyonSayfasi() {
   const { kullanici, token } = useOturum();
   const yonlendir = useNavigate();
   const sorgu = arama ? new URLSearchParams({ ...arama }).toString() : null;
-  const liste = useApiListesi<Masa>(sorgu ? '/masalar/musait?' + sorgu : null);
+  const simdi = useRezervasyonSaati();
+  const saatiGecti = arama && Date.parse(rezervasyonZamani(arama)) <= simdi;
+  const liste = useApiListesi<Masa>(sorgu && !saatiGecti ? '/masalar/musait?' + sorgu : null);
 
   useEffect(() => {
     if (!odakIsteniyor.current || !sorgu) return;
@@ -125,7 +135,7 @@ export function RezervasyonSayfasi() {
       <div className="rezervasyon-karsilama">
         <div className="rezervasyon-paneli">
           <h1>Masa ayırt</h1>
-          <MasaAramaFormu key={sorgu} arama={arama} engelli={islem !== null} ara={masalariAra} />
+          <MasaAramaFormu simdi={simdi} key={sorgu} arama={arama} engelli={islem !== null} ara={masalariAra} />
         </div>
         <img
           className="rezervasyon-fotograf"
@@ -138,7 +148,8 @@ export function RezervasyonSayfasi() {
       </div>
 
       {hata && hata.sorgu === sorgu && <p className="hata" role="alert">{hata.mesaj}</p>}
-      {arama && (
+      {saatiGecti && <p role="status">Aradığınız saat geçti. Lütfen yeni bir tarih veya saat seçin.</p>}
+      {arama && !saatiGecti && (
         <section className="masa-sonuc-bolumu" aria-labelledby="masa-sonuclari">
           <div className="alt-baslik">
             <div>

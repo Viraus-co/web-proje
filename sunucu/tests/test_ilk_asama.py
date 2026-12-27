@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from threading import Barrier
 
 import pytest
@@ -327,6 +327,32 @@ def musait_masalar(istemci, veri):
         "/masalar/musait",
         params={"tarih": veri["tarih"], "saatDilimi": veri["saatDilimi"], "kisi": veri["kisiSayisi"]},
     )
+
+
+def test_rezervasyon_saati_geldiginde_iki_listede_de_gecmis_olur(istemci, monkeypatch):
+    from app import rezervasyon
+
+    an = datetime(2030, 5, 10, 18, 59, 59, tzinfo=rezervasyon.TURKIYE_SAATI)
+    monkeypatch.setattr(rezervasyon, "simdi", lambda: an)
+    musteri = giris_yap(istemci, "demo_musteri")
+    personel = giris_yap(istemci, "demo_personel")
+    veri = rezervasyon_verisi(gun=0, kisi=2)
+    kayit = istemci.post("/rezervasyonlar", headers=musteri, json=veri).json()
+    assert kayit["durum"] == "aktif"
+    iptal = istemci.post("/rezervasyonlar", headers=musteri, json={**veri, "masaId": 2}).json()
+    assert istemci.delete(f"/rezervasyonlar/{iptal['id']}", headers=musteri).status_code == 204
+    gelecek = {**veri, "saatDilimi": "20:30", "masaId": 3}
+    assert istemci.post("/rezervasyonlar", headers=musteri, json=gelecek).status_code == 201
+
+    an += timedelta(seconds=1)
+    benim = istemci.get("/rezervasyonlar/benim", headers=musteri).json()
+    gunluk = istemci.get("/rezervasyonlar", headers=personel).json()
+    for liste in (benim, gunluk):
+        assert {r["masa"]["no"]: r["durum"] for r in liste} == {1: "gecmis", 2: "iptal", 3: "aktif"}
+    assert istemci.delete(f"/rezervasyonlar/{kayit['id']}", headers=musteri).status_code == 409
+    assert musait_masalar(istemci, veri).status_code == 422
+    assert istemci.post("/rezervasyonlar", headers=musteri, json={**veri, "masaId": 2}).status_code == 422
+    assert musait_masalar(istemci, gelecek).status_code == 200
 
 
 def test_musait_masalar_kapasiteye_gore_suzulur(istemci):

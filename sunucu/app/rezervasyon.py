@@ -1,9 +1,9 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy import CheckConstraint, Date, Enum, ForeignKey, Index, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, joinedload, mapped_column, relationship
@@ -104,7 +104,13 @@ class RezervasyonCikti(ApiModel):
     tarih: date
     saat_dilimi: SaatDilimi
     kisi_sayisi: int
-    durum: RezervasyonDurumu
+    durum: Literal["aktif", "iptal", "gecmis"]
+
+    @model_validator(mode="after")
+    def gorunen_durum(self):
+        if self.durum == "aktif" and saati_gecti(self.tarih, self.saat_dilimi):
+            self.durum = "gecmis"
+        return self
 
 
 class PersonelRezervasyonCikti(RezervasyonCikti):
@@ -116,13 +122,22 @@ rezervasyon_router = APIRouter(prefix="/rezervasyonlar", tags=["Rezervasyon"])
 TURKIYE_SAATI = timezone(timedelta(hours=3))
 
 
+def simdi() -> datetime:
+    return datetime.now(TURKIYE_SAATI)
+
+
 def bugun() -> date:
-    return datetime.now(TURKIYE_SAATI).date()
+    return simdi().date()
 
 
-def tarihi_denetle(tarih: date) -> None:
-    if tarih < bugun():
-        raise HTTPException(422, "Geçmiş tarihe rezervasyon yapılamaz.")
+def saati_gecti(tarih: date, saat_dilimi: SaatDilimi) -> bool:
+    baslangic = datetime.combine(tarih, time.fromisoformat(saat_dilimi), TURKIYE_SAATI)
+    return baslangic <= simdi()
+
+
+def zamani_denetle(tarih: date, saat_dilimi: SaatDilimi) -> None:
+    if saati_gecti(tarih, saat_dilimi):
+        raise HTTPException(422, "Geçmiş tarih veya saate rezervasyon yapılamaz.")
 
 
 def masa_bul(oturum: Session, masa_id: int) -> Masa:
@@ -146,7 +161,7 @@ def musait_masalar(
     saat_dilimi: Annotated[SaatDilimi, Query(alias="saatDilimi")],
     kisi: Annotated[int, Query(ge=1, le=100)],
 ) -> list[Masa]:
-    tarihi_denetle(tarih)
+    zamani_denetle(tarih, saat_dilimi)
     dolu = exists().where(Rezervasyon.masa_id == Masa.id, *dilim_kosullari(tarih, saat_dilimi))
     sorgu = select(Masa).where(Masa.kapasite >= kisi, ~dolu).order_by(Masa.kapasite, Masa.no)
     return list(oturum.scalars(sorgu))
@@ -174,11 +189,14 @@ def masayi_duzenle(
     masa_id: int, veri: MasaAyarGirdi, _personel: Personel, oturum: YazmaOturumu,
 ) -> Masa:
     masa = masa_bul(oturum, masa_id)
+    an = simdi()
     gerekli_kapasite = oturum.scalar(
         select(func.max(Rezervasyon.kisi_sayisi)).where(
             Rezervasyon.masa_id == masa.id,
             Rezervasyon.durum == RezervasyonDurumu.AKTIF,
-            Rezervasyon.tarih >= bugun(),
+            (Rezervasyon.tarih > an.date()) | (
+                (Rezervasyon.tarih == an.date()) & (Rezervasyon.saat_dilimi > an.strftime("%H:%M"))
+            ),
         ),
     )
     if gerekli_kapasite is not None and veri.kapasite < gerekli_kapasite:
@@ -190,7 +208,7 @@ def masayi_duzenle(
 
 @rezervasyon_router.post("", status_code=201, response_model=RezervasyonCikti)
 def rezervasyon_ekle(veri: RezervasyonGirdi, kullanici: Musteri, oturum: YazmaOturumu) -> Rezervasyon:
-    tarihi_denetle(veri.tarih)
+    zamani_denetle(veri.tarih, veri.saat_dilimi)
     masa = masa_bul(oturum, veri.masa_id)
     if veri.kisi_sayisi > masa.kapasite:
         raise HTTPException(422, "Masanın kapasitesi kişi sayısı için yetersiz.")
@@ -248,6 +266,8 @@ def rezervasyon_iptal(
     if rezervasyon.kullanici_id != kullanici.id:
         raise HTTPException(403, "Bu rezervasyon size ait değil.")
     if rezervasyon.durum == RezervasyonDurumu.AKTIF:
+        if saati_gecti(rezervasyon.tarih, rezervasyon.saat_dilimi):
+            raise HTTPException(409, "Saati geçen rezervasyon iptal edilemez.")
         rezervasyon.durum = RezervasyonDurumu.IPTAL
         oturum.commit()
     return Response(status_code=204)

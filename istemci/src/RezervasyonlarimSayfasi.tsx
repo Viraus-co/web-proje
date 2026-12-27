@@ -4,7 +4,7 @@ import { hataMesaji, jsonIstek } from './api';
 import { useApiListesi } from './useApiListesi';
 import { useOturum } from './oturum';
 import { BosDurum, DurumRozeti, IptalOnayi, SayfaBasligi } from './sayfaBilesenleri';
-import { tarihiBicimle, type Rezervasyon } from './rezervasyonApi';
+import { DURUM_ETIKETI, DURUM_TONU, rezervasyonDurumu, tarihiBicimle, useRezervasyonSaati, type Rezervasyon } from './rezervasyonApi';
 
 export function RezervasyonlarimSayfasi() {
   const { token } = useOturum();
@@ -13,6 +13,7 @@ export function RezervasyonlarimSayfasi() {
   const [islem, setIslem] = useState<number | null>(null);
   const [hata, setHata] = useState('');
   const [iptalEdilenler, setIptalEdilenler] = useState<number[]>([]);
+  const simdi = useRezervasyonSaati();
   const sonIptal = iptalEdilenler.at(-1);
   const liste = useApiListesi<Rezervasyon>(token ? '/rezervasyonlar/benim' : null, token ?? undefined);
 
@@ -37,7 +38,7 @@ export function RezervasyonlarimSayfasi() {
       {sonIptal !== undefined && !hata && (
         <p className="siparis-bilgi" role="status">#{sonIptal} numaralı rezervasyon iptal edildi. Seçtiğiniz saat için masa serbest bırakıldı.</p>
       )}
-      {sonuc && sonIptal === undefined && !liste.veri?.some((rezervasyon) => rezervasyon.id === sonuc.rezervasyonId && rezervasyon.durum === 'iptal') && (
+      {sonuc && sonIptal === undefined && liste.veri?.some((rezervasyon) => rezervasyon.id === sonuc.rezervasyonId && rezervasyonDurumu(rezervasyon, simdi) === 'aktif') && (
         <p className="siparis-bilgi" role="status">#{sonuc.rezervasyonId} numaralı rezervasyon kaydedildi.</p>
       )}
       {hata && <p className="hata" role="alert">{hata}</p>}
@@ -52,19 +53,19 @@ export function RezervasyonlarimSayfasi() {
       {Boolean(liste.veri?.length) && (
         <div className="siparis-listesi">
           {liste.veri?.map((rezervasyon) => {
-            const aktif = rezervasyon.durum === 'aktif' && !iptalEdilenler.includes(rezervasyon.id);
+            const durum = iptalEdilenler.includes(rezervasyon.id) ? 'iptal' : rezervasyonDurumu(rezervasyon, simdi);
             return (
               <article className="siparis-karti rezervasyon-karti" key={rezervasyon.id}>
                 <div className="siparis-baslik">
                   <h2>Masa {rezervasyon.masa.no}</h2>
-                  <DurumRozeti ton={aktif ? 'onay' : 'iptal'}>{aktif ? 'Aktif' : 'İptal edildi'}</DurumRozeti>
+                  <DurumRozeti ton={DURUM_TONU[durum]}>{DURUM_ETIKETI[durum]}</DurumRozeti>
                 </div>
                 <dl className="rezervasyon-bilgi">
                   <div><dt>Tarih ve saat</dt><dd>{tarihiBicimle(rezervasyon.tarih)} · {rezervasyon.saatDilimi}</dd></div>
                   <div><dt>Bölüm</dt><dd>{rezervasyon.masa.bolum}</dd></div>
                   <div><dt>Kişi sayısı</dt><dd>{rezervasyon.kisiSayisi} kişi</dd></div>
                 </dl>
-                {aktif && (
+                {durum === 'aktif' && (
                   <div className="kayit-karti-alt">
                     <IptalOnayi
                       etiket="Rezervasyonu iptal et"

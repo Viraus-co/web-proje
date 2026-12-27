@@ -1059,7 +1059,7 @@ button.birincil, button.kenarli, button.iptal-dugmesi { min-height: 2.75rem; fon
 .gunluk-filtreler { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gunluk-sayilar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.55rem;
   margin: 0.9rem 0 1rem;
 }
@@ -1081,5 +1081,6 @@ button.birincil, button.kenarli, button.iptal-dugmesi { min-height: 2.75rem; fon
   .personel-kenar a { justify-content: flex-start; text-align: start; gap: 0.4rem; padding-inline: 0.42rem; }
   .menu-yonetim-filtreleri, .gunluk-filtreler { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .menu-yonetim-filtreleri > :first-child, .gunluk-filtreler > :first-child { grid-column: 1 / -1; }
+  .gunluk-sayilar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gunluk-sayilar > div { display: flex; flex-direction: column; justify-content: space-between; }
 }

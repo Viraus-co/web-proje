@@ -4,7 +4,7 @@ import { useApiListesi } from './useApiListesi';
 import { useOturum } from './oturum';
 import { BosDurum, DurumRozeti, PersonelFormPenceresi, SayfaBasligi } from './sayfaBilesenleri';
 import {
-  bugununTarihi, EN_COK_KISI, SAAT_DILIMLERI,
+  bugununTarihi, DURUM_ETIKETI, DURUM_TONU, EN_COK_KISI, rezervasyonDurumu, SAAT_DILIMLERI, useRezervasyonSaati,
   type Masa, type PersonelRezervasyonu,
 } from './rezervasyonApi';
 
@@ -58,7 +58,10 @@ export function PersonelRezervasyonSayfasi() {
     }
   }
 
-  const gununRezervasyonlari = rezervasyonlar.veri ?? [];
+  const simdi = useRezervasyonSaati();
+  const gununRezervasyonlari = (rezervasyonlar.veri ?? []).map((kayit) => ({
+    ...kayit, durum: rezervasyonDurumu(kayit, simdi),
+  }));
   const aktifler = gununRezervasyonlari.filter((rezervasyon) => rezervasyon.durum === 'aktif');
   const aktifMisafirSayisi = aktifler.reduce((toplam, rezervasyon) => toplam + rezervasyon.kisiSayisi, 0);
   const gorunenRezervasyonlar = gununRezervasyonlari.filter((rezervasyon) =>
@@ -100,6 +103,7 @@ export function PersonelRezervasyonSayfasi() {
             <select id="gunluk-durum" value={durumFiltresi} onChange={(olay) => setDurumFiltresi(olay.target.value)}>
               <option value="">Tüm durumlar</option>
               <option value="aktif">Aktif</option>
+              <option value="gecmis">Saati geçti</option>
               <option value="iptal">İptal edildi</option>
             </select>
           </div>
@@ -108,7 +112,8 @@ export function PersonelRezervasyonSayfasi() {
           <dl className="gunluk-sayilar" aria-label="Seçilen günün özeti">
             <div><dt>Aktif rezervasyon</dt><dd>{aktifler.length}</dd></div>
             <div><dt>Beklenen misafir</dt><dd>{aktifMisafirSayisi}</dd></div>
-            <div><dt>İptal edilen</dt><dd>{gununRezervasyonlari.length - aktifler.length}</dd></div>
+            <div><dt>Saati geçti</dt><dd>{gununRezervasyonlari.filter((r) => r.durum === 'gecmis').length}</dd></div>
+            <div><dt>İptal edilen</dt><dd>{gununRezervasyonlari.filter((r) => r.durum === 'iptal').length}</dd></div>
           </dl>
         )}
         {!tarih && <p className="bildirim">Rezervasyonları görmek için tarih seçin.</p>}
@@ -133,7 +138,9 @@ export function PersonelRezervasyonSayfasi() {
                     <th scope="rowgroup" colSpan={4}>
                       <div className="gunluk-saat-basligi">
                         <time dateTime={saat}>{saat}</time>
-                        <span>{aktifKayitlar.length} aktif · {kisiSayisi} kişi</span>
+                        <span>{aktifKayitlar.length > 0
+                          ? aktifKayitlar.length + ' aktif · ' + kisiSayisi + ' kişi'
+                          : kayitlar.length + ' kayıt'}</span>
                       </div>
                     </th>
                   </tr>
@@ -144,8 +151,8 @@ export function PersonelRezervasyonSayfasi() {
                       <td role="cell"><span className="dar-tablo-etiketi" aria-hidden="true">Kişi</span><span>{rezervasyon.kisiSayisi}</span></td>
                       <td role="cell">
                         <span className="dar-tablo-etiketi" aria-hidden="true">Durum</span>
-                        <DurumRozeti ton={rezervasyon.durum === 'aktif' ? 'onay' : 'iptal'}>
-                          {rezervasyon.durum === 'aktif' ? 'Aktif' : 'İptal edildi'}
+                        <DurumRozeti ton={DURUM_TONU[rezervasyon.durum]}>
+                          {DURUM_ETIKETI[rezervasyon.durum]}
                         </DurumRozeti>
                       </td>
                     </tr>
